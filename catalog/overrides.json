@@ -1,14 +1,29 @@
 {
   "items": {
     "yt:MfGCiB8L3Go": {
-      "platform": "shorts"
+      "platform": "shorts",
+      "topic": "demo-makeup"
     },
     "yt:yhgTtVzNlPs": {
-      "platform": "shorts"
+      "platform": "shorts",
+      "topic": "hair-change"
     },
     "yt:2QRGolCHe38": {
       "status": "hidden"
+    },
+    "ig:DgcLs4Cn2Ct": {
+      "topic": "hair-change"
+    },
+    "ig:DgZm5SfH5Ry": {
+      "topic": "demo-makeup"
     }
   },
-  "topics": {}
+  "topics": {
+    "hair-change": {
+      "title": "헤어변형 할까 말까 고민이라면?"
+    },
+    "demo-makeup": {
+      "title": "데모 메이크업 받아야 할까?"
+    }
+  }
 }
