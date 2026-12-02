@@ -397,6 +397,8 @@ def inventory(state):
         item.setdefault("registration", (item.get("registeredAfter", 0) * 2 + 1,
                                          item.get("registeredAt", ""), item.get("date") or ""))
         item["views"] = views.get(key)
+        if item["platform"] in ("youtube", "shorts") and re.fullmatch(r"yt:[A-Za-z0-9_-]{11}", key):
+            item["fallbackThumbnail"] = f"https://i.ytimg.com/vi/{key[3:]}/hqdefault.jpg"
         evidence = [item["title"], item.get("originalTitle") or "", *item["keywords"]]
         item["categories"] = current_categories(item["categories"], evidence, rules)
         name = item.get("topic") or topic_key(key, item)
@@ -440,13 +442,15 @@ def public_topic(items, edits, rules):
     series = sorted({name for item in items for name in item_series(item)})
     title = edits.get("title", items[0]["title"])
     keywords = edits.get("keywords", sorted({term for item in items for term in item["keywords"]}))
+    cover = next((item["thumbnail"] for item in items if item.get("thumbnail")), None)
+    cover = cover or next((item["fallbackThumbnail"] for item in items if item.get("fallbackThumbnail")), None)
     return {
         "title": title,
         "categories": current_categories(edits.get("categories", categories), [title, *keywords], rules),
         "keywords": keywords,
         "series": edits.get("series", series),
         "date": max((item.get("date") or "" for item in items), default="") or None,
-        "thumbnail": next((item["thumbnail"] for item in items if item.get("thumbnail")), None),
+        "thumbnail": cover,
         "registration": max(item["registration"] for item in items),
         "sources": [{"platform": item["platform"], "url": item["url"], "views": item["views"]} for item in items],
     }
