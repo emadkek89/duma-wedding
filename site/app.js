@@ -64,12 +64,20 @@ async function init() {
   const response = await fetch("data.json");
   if (!response.ok) throw new Error("Catalog unavailable");
   const { topics, categories, aliases, lastUpdated } = await response.json();
-  document.querySelector("#total").textContent = `전체 ${topics.length.toLocaleString("ko-KR")}개 주제 · 최신순`;
+  const total = document.querySelector("#total");
   document.querySelector("#updated").textContent = lastUpdated
     ? `마지막 정상 업데이트 ${new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeZone: "Asia/Seoul" }).format(new Date(lastUpdated))}`
     : "자동 업데이트 기록 대기 중";
   for (const [key, label] of Object.entries(platforms)) {
     platform.add(new Option(key === "all" ? "모든 플랫폼" : label, key));
+  }
+
+  function viewCount(topic) {
+    const counts = topic.sources
+      .filter(source => platform.value === "all" || source.platform === platform.value)
+      .map(source => source.views)
+      .filter(Number.isFinite);
+    return counts.length ? Math.max(...counts) : -1;
   }
 
   function render() {
@@ -78,6 +86,9 @@ async function init() {
       && (platform.value === "all" || topic.sources.some(source => source.platform === platform.value))
       && matches(topic, search.value, aliases)
     );
+    const sortByViews = category && filtered.some(topic => viewCount(topic) >= 0);
+    if (sortByViews) filtered.sort((a, b) => viewCount(b) - viewCount(a));
+    total.textContent = `전체 ${topics.length.toLocaleString("ko-KR")}개 주제 · ${sortByViews ? "조회수순" : "최근 등록순"}`;
     status.textContent = filtered.length === topics.length ? "" : `검색 결과 ${filtered.length}개`;
     results.replaceChildren(...(filtered.length
       ? filtered.map(card)

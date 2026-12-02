@@ -37,7 +37,8 @@ class CatalogTest(unittest.TestCase):
         state = {"sources": {seed_key: collected}}
         topics, _ = catalog.inventory(state)
         self.assertEqual(len(topics), self.seed_count)
-        self.assertEqual(topics[0]["title"], "헤어변형 꼭 필요할까?")
+        topic = next(t for t in topics if t["title"] == "헤어변형 꼭 필요할까?")
+        self.assertEqual(topic["date"], collected["date"])
         real_load = catalog.load
 
         def load(name):
@@ -48,9 +49,9 @@ class CatalogTest(unittest.TestCase):
 
         with patch.object(catalog, "load", side_effect=load):
             topics, _ = catalog.inventory(state)
-        self.assertEqual(topics[0]["title"], "수동 제목")
-        self.assertEqual(topics[0]["categories"], ["웨딩홀"])
-        self.assertIn("/shorts/", topics[0]["sources"][0]["url"])
+        topic = next(t for t in topics if t["title"] == "수동 제목")
+        self.assertEqual(topic["categories"], ["웨딩홀"])
+        self.assertIn("/shorts/", topic["sources"][0]["url"])
 
     def test_group_cross_platform_only_with_matching_evidence(self):
         title = "웨딩촬영 헤어변형 준비할 때 알아야 할 점"
@@ -70,7 +71,7 @@ class CatalogTest(unittest.TestCase):
         state = {"sources": {"yt:old": old}, "status": {}, "lastUpdated": "2025-01-01"}
 
         def load(name):
-            return copy.deepcopy(state) if name == "state" else self.rules
+            return copy.deepcopy(state) if name == "state" else self.rules if name == "rules" else []
 
         def fail(_):
             yield {"id": "new", "title": "웨딩홀 비용"}
@@ -131,6 +132,21 @@ class CatalogTest(unittest.TestCase):
         for title, expected in cases.items():
             with self.subTest(title=title):
                 self.assertEqual(self.analyze("youtube", title=title)["categories"], expected)
+
+    def test_registration_order_and_view_counts(self):
+        item = self.analyze("youtube", title="웨딩홀 계약", date="2024-01-01")
+        item.update(registeredAfter=self.seed_count, registeredAt="2026-12-02T00:00:00+00:00")
+        topics, _ = catalog.inventory({"sources": {"yt:example": item}, "views": {"yt:example": 42}})
+        self.assertEqual(topics[0]["title"], "웨딩홀 계약")
+        self.assertEqual(topics[0]["sources"][0]["views"], 42)
+        self.assertEqual(topics[1]["title"], catalog.load("seed")[-1]["title"])
+
+    def test_youtube_views_accepts_zero_and_skips_missing_counts(self):
+        data = {"items": [{"id": "zero", "statistics": {"viewCount": "0"}}, {"id": "unknown"}]}
+        with patch.object(catalog, "api", return_value=data) as api:
+            self.assertEqual(catalog.youtube_views(["yt:zero", "yt:unknown", "ig:other"], "fake"),
+                             {"yt:zero": 0})
+        self.assertEqual(api.call_args.args[1]["id"], "unknown,zero")
 
     def test_build_excludes_originals_and_reviews(self):
         with tempfile.TemporaryDirectory() as directory:

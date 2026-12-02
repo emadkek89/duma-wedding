@@ -280,9 +280,24 @@ def analyze(platform, raw, rules, notes):
     }
 
 
+def youtube_views(keys, key):
+    ids = sorted({item_id[3:] for item_id in keys if item_id.startswith("yt:")})
+    counts = {}
+    for start in range(0, len(ids), 50):
+        page = api(YT_API + "videos", {
+            "part": "statistics", "id": ",".join(ids[start:start + 50]), "key": key,
+        })
+        for item in page["items"]:
+            count = str(item.get("statistics", {}).get("viewCount", ""))
+            if count.isascii() and count.isdigit():
+                counts["yt:" + item["id"]] = int(count)
+    return counts
+
+
 def refresh(args):
     rules, state = load("rules"), load("state")
     backfill = args.backfill
+    seeds = load("seed")
     results, successes, failures = {}, [], []
     collectors = {"youtube": youtube_items, "instagram": instagram_items}
     configured = {"youtube": bool(os.getenv("YOUTUBE_API_KEY") or os.getenv("YOUTUBE_CHANNEL_ID")),
@@ -300,7 +315,18 @@ def refresh(args):
             results[source] = {"state": "실패", "detail": failure, "at": now()}
             failures.append(source)
         else:
+            for item_id, item in items.items():
+                previous = state["sources"].get(item_id)
+                item["registeredAfter"] = previous.get("registeredAfter", 0) if previous else len(seeds)
+                item["registeredAt"] = previous.get("registeredAt", "") if previous else now()
             state["sources"].update(items)
+            key = os.getenv("YOUTUBE_API_KEY") if source == "youtube" else None
+            if key:
+                try:
+                    ids = [*state["sources"], *(seed["id"] for seed in seeds)]
+                    state.setdefault("views", {}).update(youtube_views(ids, key))
+                except (OSError, ValueError, KeyError):
+                    notes.add("유튜브 조회수 갱신 실패, 마지막 조회수 유지")
             results[source] = {"state": "정상", "count": len(items), "at": now(), "notes": sorted(notes)}
             successes.append(source)
     if successes and not failures:
@@ -351,11 +377,11 @@ def inventory(state):
     rules = load("rules")
     items = {key: value.copy() for key, value in state["sources"].items()}
     manual = load("overrides")
-    for seed in load("seed"):
+    for index, seed in enumerate(load("seed"), start=1):
         key = seed["id"]
         deltas = {k: v for k, v in seed.items() if k != "id"}
         item = items.setdefault(key, {"platform": "instagram" if key.startswith("ig:") else "youtube"})
-        item.update(deltas, status="published")
+        item.update(deltas, status="published", registration=(index * 2, "", ""))
         if item["platform"] == "shorts":
             item["url"] = f"https://www.youtube.com/shorts/{key.split(':', 1)[1]}"
     for key, edits in manual["items"].items():
@@ -364,9 +390,13 @@ def inventory(state):
             if edits.get("platform") == "shorts" and "url" not in edits and key.startswith("yt:"):
                 items[key]["url"] = f"https://www.youtube.com/shorts/{key.split(':', 1)[1]}"
     groups = {}
+    views = state.get("views", {})
     for key, item in items.items():
         if item["status"] != "published":
             continue
+        item.setdefault("registration", (item.get("registeredAfter", 0) * 2 + 1,
+                                         item.get("registeredAt", ""), item.get("date") or ""))
+        item["views"] = views.get(key)
         evidence = [item["title"], item.get("originalTitle") or "", *item["keywords"]]
         item["categories"] = current_categories(item["categories"], evidence, rules)
         name = item.get("topic") or topic_key(key, item)
@@ -390,7 +420,9 @@ def inventory(state):
                 continue
         topics.append(public_topic(items_in_topic, edits, rules))
     topics = [topic for topic in topics if topic]
-    topics.sort(key=lambda topic: topic["date"] or "", reverse=True)
+    topics.sort(key=lambda topic: topic["registration"], reverse=True)
+    for topic in topics:
+        del topic["registration"]
     return topics, items
 
 
@@ -415,7 +447,8 @@ def public_topic(items, edits, rules):
         "series": edits.get("series", series),
         "date": max((item.get("date") or "" for item in items), default="") or None,
         "thumbnail": next((item["thumbnail"] for item in items if item.get("thumbnail")), None),
-        "sources": [{"platform": item["platform"], "url": item["url"]} for item in items],
+        "registration": max(item["registration"] for item in items),
+        "sources": [{"platform": item["platform"], "url": item["url"], "views": item["views"]} for item in items],
     }
 
 
