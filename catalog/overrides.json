@@ -16,6 +16,18 @@
     },
     "ig:DgZm5SfH5Ry": {
       "topic": "demo-makeup"
+    },
+    "ig:DghVV4JH2R2": {
+      "topic": "bouquet-importance"
+    },
+    "yt:x_6a0NT0pYY": {
+      "topic": "bouquet-importance"
+    },
+    "ig:DgpDplrk2nI": {
+      "topic": "bouquet-selection"
+    },
+    "yt:_16rfjsDOd8": {
+      "topic": "bouquet-selection"
     }
   },
   "topics": {
@@ -24,6 +36,12 @@
     },
     "demo-makeup": {
       "title": "데모 메이크업 받아야 할까?"
+    },
+    "bouquet-importance": {
+      "title": "부케의 중요성"
+    },
+    "bouquet-selection": {
+      "title": "부케 고르는 법"
     }
   }
 }
