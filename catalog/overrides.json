@@ -28,6 +28,21 @@
     },
     "yt:_16rfjsDOd8": {
       "topic": "bouquet-selection"
+    },
+    "ig:DgzW5ZJE4vD": {
+      "topic": "bridal-waiting-room"
+    },
+    "yt:ZobvtpIOjk8": {
+      "topic": "bridal-waiting-room"
+    },
+    "ig:DgwyDp3k4q2": {
+      "topic": "portrait-consent"
+    },
+    "ig:DguNT2Qk51l": {
+      "topic": "portrait-consent"
+    },
+    "yt:IcX4rvn_QKs": {
+      "topic": "portrait-consent"
     }
   },
   "topics": {
@@ -42,6 +57,12 @@
     },
     "bouquet-selection": {
       "title": "부케 고르는 법"
+    },
+    "bridal-waiting-room": {
+      "title": "신부대기실은 꼭 써야 할까?"
+    },
+    "portrait-consent": {
+      "title": "초상권 동의 조심해"
     }
   }
 }
