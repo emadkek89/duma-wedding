@@ -180,6 +180,14 @@ def youtube_items(backfill):
         return
 
 
+def reel_id(url):
+    parsed = urlparse(url or "")
+    if parsed.scheme != "https" or parsed.hostname not in ("www.instagram.com", "instagram.com"):
+        return None
+    match = re.fullmatch(r"/(?:duma\.toon/)?reel/([\w-]+)/?", parsed.path, re.ASCII)
+    return match[1] if match else None
+
+
 def instagram_items(backfill):
     token = os.getenv("INSTAGRAM_ACCESS_TOKEN")
     if not token:
@@ -205,14 +213,13 @@ def instagram_items(backfill):
         page = api(instagram + account_id + "/media", params, token)
         for item in page["data"]:
             permalink = item["permalink"]
-            path = urlparse(permalink)
-            match = re.fullmatch(r"/(?:p|reel|tv)/([\w-]+)/?", path.path, re.ASCII)
-            if path.hostname not in ("www.instagram.com", "instagram.com") or not match:
+            code = reel_id(permalink)
+            if not code:
                 continue
             first = item.get("thumbnail_url") if item["media_type"] == "VIDEO" else item.get("media_url")
             slides = [child.get("thumbnail_url") if child["media_type"] == "VIDEO" else child.get("media_url")
                       for child in item.get("children", {}).get("data", [])]
-            yield dict(id=match[1], title="", description=item.get("caption", ""), date=item.get("timestamp"),
+            yield dict(id=code, title="", description=item.get("caption", ""), date=item.get("timestamp"),
                        thumbnail=first or next(filter(None, slides), None), slides=slides, permalink=permalink)
         paging = page.get("paging", {})
         after = paging.get("cursors", {}).get("after")
@@ -394,6 +401,10 @@ def inventory(state):
     for key, item in items.items():
         if item["status"] != "published":
             continue
+        # Keep older carousel records for reference, but never publish feed links.
+        if item["platform"] == "instagram" and not reel_id(item.get("url")):
+            item["status"] = "hidden"
+            continue
         item.setdefault("registration", (item.get("registeredAfter", 0) * 2 + 1,
                                          item.get("registeredAt", ""), item.get("date") or ""))
         item["views"] = views.get(key)
@@ -452,7 +463,8 @@ def public_topic(items, edits, rules):
         "date": max((item.get("date") or "" for item in items), default="") or None,
         "thumbnail": cover,
         "registration": max(item["registration"] for item in items),
-        "sources": [{"platform": item["platform"], "url": item["url"], "views": item["views"]} for item in items],
+        "sources": [{k: item[k] for k in ("platform", "url", "views", "part") if k in item}
+                    for item in sorted(items, key=lambda item: item.get("part", 0))],
     }
 
 

@@ -58,7 +58,7 @@ class CatalogTest(unittest.TestCase):
         title = "웨딩촬영 헤어변형 준비할 때 알아야 할 점"
         yt = self.analyze("youtube", title=title)
         ig = self.analyze("instagram", description=title + "\n게시물 본문",
-                          permalink="https://www.instagram.com/p/example/")
+                          permalink="https://www.instagram.com/reel/example/")
         matching = {"yt:example": yt, "ig:example": ig}
         topics, _ = catalog.inventory({"sources": matching})
         self.assertEqual(len(topics), len(self.baseline) + 1)
@@ -86,7 +86,7 @@ class CatalogTest(unittest.TestCase):
                   patch.object(catalog, "youtube_items", fail),
                   patch.object(catalog, "instagram_items", return_value=iter([
                       {"id": "new", "title": "", "description": "하객 축의금 꿀팁",
-                       "permalink": "https://www.instagram.com/p/new/"}
+                       "permalink": "https://www.instagram.com/reel/new/"}
                   ]))):
                 result = catalog.refresh(argparse.Namespace(backfill=True, summary=None))
             saved = json.loads((Path(directory) / "state.json").read_text())
@@ -95,6 +95,33 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(saved["sources"]["yt:old"], old)
         self.assertNotIn("yt:new", saved["sources"])
         self.assertIn("ig:new", saved["sources"])
+
+    def test_cached_published_instagram_post_is_not_public(self):
+        cached = {
+            "platform": "instagram", "status": "published",
+            "url": "https://www.instagram.com/p/CachedPost1/",
+            "title": "웨딩촬영 준비", "categories": ["스튜디오"], "keywords": ["웨딩촬영"],
+        }
+        topics, _ = catalog.inventory({"sources": {"ig:CachedPost1": cached}})
+        self.assertNotIn(cached["url"], {s["url"] for t in topics for s in t["sources"]})
+        self.assertEqual(len(topics), len(self.baseline))
+
+    def test_instagram_items_accepts_only_reel_permalinks(self):
+        links = [
+            "https://www.instagram.com/p/FeedPost001/",
+            "https://instagram.com/duma.toon/reel/ProfileReel/",
+            "https://www.instagram.com/tv/OldVideo001/",
+            "https://www.instagram.com/reel/DirectReel1/",
+        ]
+        responses = [
+            {"username": "duma.toon", "user_id": "123"},
+            {"data": [{"id": str(i), "permalink": link, "media_type": "VIDEO"}
+                      for i, link in enumerate(links)]},
+        ]
+        with (patch.dict(os.environ, {"INSTAGRAM_ACCESS_TOKEN": "fake"}, clear=True),
+              patch.object(catalog, "api", side_effect=responses)):
+            items = list(catalog.instagram_items(False))
+        self.assertCountEqual([item["id"] for item in items], ["ProfileReel", "DirectReel1"])
 
     def test_official_youtube_pagination_and_metadata(self):
         def api(url, params):
@@ -141,7 +168,8 @@ class CatalogTest(unittest.TestCase):
         topics, _ = catalog.inventory({"sources": {"yt:example": item}, "views": {"yt:example": 42}})
         self.assertEqual(topics[0]["title"], "웨딩홀 계약")
         self.assertEqual(topics[0]["sources"][0]["views"], 42)
-        self.assertEqual(topics[1]["title"], catalog.load("seed")[-1]["title"])
+        # The last seed can be a retained feed-only post with no public Reel.
+        self.assertEqual(topics[1:], self.baseline)
 
     def test_youtube_views_accepts_zero_and_skips_missing_counts(self):
         data = {"items": [{"id": "zero", "statistics": {"viewCount": "0"}}, {"id": "unknown"}]}

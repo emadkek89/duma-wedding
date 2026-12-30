@@ -31,8 +31,10 @@ function card(topic) {
   if (age >= 0 && age < 7 * 86400000) tags.append(node("span", "신규", "new"));
   const links = node("div", "", "links");
   for (const source of topic.sources) {
-    const label = `${platforms[source.platform]} 보기`;
+    const toon = source.platform === "instagram";
+    const label = toon ? `웨딩툰 릴스${source.part ? ` ${source.part}편` : ""} 보기` : `${platforms[source.platform]} 보기`;
     const link = node("a");
+    if (toon) link.className = "toon";
     link.setAttribute("aria-label", label);
     link.title = label;
     const icon = document.createElementNS(svgNamespace, "svg");
@@ -41,6 +43,7 @@ function card(topic) {
     symbol.setAttribute("href", `#source-${source.platform}`);
     icon.append(symbol);
     link.append(icon);
+    if (toon && source.part) link.append(node("span", `${source.part}편`, "part"));
     link.href = source.url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -61,7 +64,7 @@ function card(topic) {
 }
 
 async function init() {
-  const response = await fetch("data.json");
+  const response = await fetch("data.json?v=toon1", { cache: "no-cache" });
   if (!response.ok) throw new Error("Catalog unavailable");
   const { topics, categories, aliases, lastUpdated } = await response.json();
   const total = document.querySelector("#total");
